@@ -65,66 +65,83 @@ const trackWatchTitleDwell = createDwellTracker((el) => el.textContent ?? "", 25
 
 installMidFrameThumbFallback();
 
+const plainTitles = new Map<string, string>(); // video id -> plain title, applied by id on every pass
+
+/** Edits the existing text node so YouTube can still overwrite it when it reuses the card. */
+function setTitleText(el: HTMLElement, text: string): void {
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const nodes: Text[] = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.nodeValue?.trim()) nodes.push(n as Text);
+  if (nodes.length === 1 && nodes[0]) nodes[0].data = text;
+  else el.textContent = text;
+}
+
+function cardVideoId(card: HTMLElement): string {
+  const link = card.querySelector<HTMLAnchorElement>('a[href*="/watch?v="]');
+  if (!link) return "";
+  try {
+    return new URL(link.href, window.location.origin).searchParams.get("v") ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** Puts each plain title on the card that shows that video right now; cards are reused, so never by element. */
+function applyPlainTitles(): void {
+  document.querySelectorAll<HTMLElement>(CARD_SEL).forEach((card) => {
+    const titleEl = card.querySelector<HTMLElement>(TITLE_SEL);
+    if (!titleEl) return;
+    const vid = cardVideoId(card);
+    const plain = plainTitles.get(vid);
+    if (plain) {
+      const current = titleEl.textContent?.trim() ?? "";
+      if (current === plain) return;
+      setTitleText(titleEl, plain);
+      titleEl.title = `Original title: ${current}`;
+      titleEl.dataset.sieveRenamed = vid;
+    } else if (titleEl.dataset.sieveRenamed) {
+      // Reused for another video: drop the old tooltip.
+      titleEl.removeAttribute("title");
+      delete titleEl.dataset.sieveRenamed;
+    }
+  });
+}
+
 async function resolveVagueDomTitles(): Promise<void> {
   if (!activeConfig?.enabled || !activeConfig.youtube.enabled || !activeConfig.youtube.dearrowTitles) {
     return;
   }
+  applyPlainTitles();
 
-  const titleElsByVid = new Map<string, HTMLElement[]>();
-  document
-    .querySelectorAll<HTMLElement>(
-      CARD_SEL,
-    )
-    .forEach((card) => {
-      const link = card.querySelector<HTMLAnchorElement>('a[href*="/watch?v="]');
-      if (!link) return;
-      let vid = "";
-      try {
-        vid = new URL(link.href, window.location.origin).searchParams.get("v") ?? "";
-      } catch {
-        return;
-      }
-      if (!vid || dearrowCheckedVideos.has(vid)) return;
-      // Over the 16-id request cap: leave unchecked so a later pass retries it.
-      if (titleElsByVid.size >= 16 && !titleElsByVid.has(vid)) return;
+  const rawByVid = new Map<string, string>();
+  document.querySelectorAll<HTMLElement>(CARD_SEL).forEach((card) => {
+    const vid = cardVideoId(card);
+    if (!vid || dearrowCheckedVideos.has(vid)) return;
+    // Over the 16-id request cap: leave unchecked so a later pass retries it.
+    if (rawByVid.size >= 16 && !rawByVid.has(vid)) return;
+    const raw = card.querySelector<HTMLElement>(TITLE_SEL)?.textContent?.trim() ?? "";
+    if (!raw) return;
+    // Dimmed videos get a plain title too: you still want to know what is in them.
+    // Not marked checked until it qualifies, so a card dimmed later is picked up then.
+    if (!isVagueClickbaitTitle(raw) && card.dataset.sieveDim !== "1") return;
+    if (!rememberBounded(dearrowCheckedVideos, vid)) return;
+    rawByVid.set(vid, raw);
+  });
 
-      const titleEl = card.querySelector<HTMLElement>(
-        TITLE_SEL,
-      );
-      const raw = titleEl?.textContent?.trim() ?? "";
-      if (!titleEl || !raw) return;
-      // Dimmed videos get a plain title too: you still want to know what is in them.
-      // Not marked checked until it qualifies, so a card dimmed later is picked up then.
-      if (!isVagueClickbaitTitle(raw) && card.dataset.sieveDim !== "1") return;
-      if (!rememberBounded(dearrowCheckedVideos, vid)) return;
-
-      const list = titleElsByVid.get(vid) ?? [];
-      list.push(titleEl);
-      titleElsByVid.set(vid, list);
-    });
-
-  if (titleElsByVid.size === 0) return;
+  if (rawByVid.size === 0) return;
 
   try {
     const res: unknown = await chrome.runtime.sendMessage({
       type: "RESOLVE_DEARROW_TITLES",
-      videoIds: [...titleElsByVid.keys()].slice(0, 16),
-      titles: Object.fromEntries(
-        [...titleElsByVid].map(([vid, els]) => [vid, els[0]?.textContent?.trim() ?? ""]),
-      ),
+      videoIds: [...rawByVid.keys()],
+      titles: Object.fromEntries(rawByVid),
     });
     if (!isRecord(res) || !isRecord(res.titles)) return;
-
     for (const [vid, curated] of Object.entries(res.titles)) {
-      const targets = titleElsByVid.get(vid);
-      if (!targets || typeof curated !== "string" || !curated) continue;
-      const finalTitle = activeConfig?.youtube.calmTitles ? calmTitle(curated) : curated;
-      for (const el of targets) {
-        const original = el.textContent?.trim() ?? "";
-        el.textContent = finalTitle;
-        el.title = `Original title: ${original}`;
-      }
+      if (!rawByVid.has(vid) || typeof curated !== "string" || !curated) continue;
+      plainTitles.set(vid, activeConfig?.youtube.calmTitles ? calmTitle(curated) : curated);
     }
+    applyPlainTitles();
   } catch {
     // Mirror or background unavailability leaves original titles intact.
   }
@@ -259,17 +276,14 @@ function polishRenderedCards(): void {
   }
 
   if (activeConfig.youtube.calmTitles) {
-    document
-      .querySelectorAll<HTMLElement>(
-        TITLE_SEL.split(", ").map((sel) => `${sel}:not([data-sieve-calm])`).join(", "),
-      )
-      .forEach((el) => {
-        el.dataset.sieveCalm = "1";
-        const raw = el.textContent;
-        if (!raw) return;
-        const calmed = calmTitle(raw);
-        if (calmed !== raw) el.textContent = calmed;
-      });
+    document.querySelectorAll<HTMLElement>(TITLE_SEL).forEach((el) => {
+      // Keyed by text, not "done": a reused card gets a new title that needs calming too.
+      const raw = el.textContent;
+      if (!raw || el.dataset.sieveCalm === raw) return;
+      const calmed = calmTitle(raw);
+      if (calmed !== raw) setTitleText(el, calmed.trim());
+      el.dataset.sieveCalm = el.textContent ?? "";
+    });
   }
 
   if (activeConfig.youtube.cleanHeader) {
@@ -292,23 +306,13 @@ function handleNavigationChange(): void {
   schedulePolish();
 }
 
-function youtubeVideoId(card: HTMLElement): string {
-  const link = card.querySelector<HTMLAnchorElement>('a[href*="/watch?v="]');
-  if (!link) return "";
-  try {
-    return new URL(link.href, window.location.origin).searchParams.get("v") ?? "";
-  } catch {
-    return "";
-  }
-}
-
 installDimMarker({
   cardSelector: CARD_SEL,
   cards: () =>
     document.querySelectorAll<HTMLElement>(
       CARD_SEL,
     ),
-  idsOf: (card) => [youtubeVideoId(card)],
+  idsOf: (card) => [cardVideoId(card)],
 });
 
 bootSiteAdapter((cfg) => {

@@ -863,55 +863,70 @@ Drop: engagement farming and viral sludge. Ragebait, culture-war fights, cynical
   }
   var trackWatchTitleDwell = createDwellTracker((el) => el.textContent ?? "", 2500);
   installMidFrameThumbFallback();
+  var plainTitles = /* @__PURE__ */ new Map();
+  function setTitleText(el, text) {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.nodeValue?.trim()) nodes.push(n);
+    if (nodes.length === 1 && nodes[0]) nodes[0].data = text;
+    else el.textContent = text;
+  }
+  function cardVideoId(card) {
+    const link = card.querySelector('a[href*="/watch?v="]');
+    if (!link) return "";
+    try {
+      return new URL(link.href, window.location.origin).searchParams.get("v") ?? "";
+    } catch {
+      return "";
+    }
+  }
+  function applyPlainTitles() {
+    document.querySelectorAll(CARD_SEL).forEach((card) => {
+      const titleEl = card.querySelector(TITLE_SEL);
+      if (!titleEl) return;
+      const vid = cardVideoId(card);
+      const plain = plainTitles.get(vid);
+      if (plain) {
+        const current = titleEl.textContent?.trim() ?? "";
+        if (current === plain) return;
+        setTitleText(titleEl, plain);
+        titleEl.title = `Original title: ${current}`;
+        titleEl.dataset.sieveRenamed = vid;
+      } else if (titleEl.dataset.sieveRenamed) {
+        titleEl.removeAttribute("title");
+        delete titleEl.dataset.sieveRenamed;
+      }
+    });
+  }
   async function resolveVagueDomTitles() {
     if (!activeConfig?.enabled || !activeConfig.youtube.enabled || !activeConfig.youtube.dearrowTitles) {
       return;
     }
-    const titleElsByVid = /* @__PURE__ */ new Map();
-    document.querySelectorAll(
-      CARD_SEL
-    ).forEach((card) => {
-      const link = card.querySelector('a[href*="/watch?v="]');
-      if (!link) return;
-      let vid = "";
-      try {
-        vid = new URL(link.href, window.location.origin).searchParams.get("v") ?? "";
-      } catch {
-        return;
-      }
+    applyPlainTitles();
+    const rawByVid = /* @__PURE__ */ new Map();
+    document.querySelectorAll(CARD_SEL).forEach((card) => {
+      const vid = cardVideoId(card);
       if (!vid || dearrowCheckedVideos.has(vid)) return;
-      if (titleElsByVid.size >= 16 && !titleElsByVid.has(vid)) return;
-      const titleEl = card.querySelector(
-        TITLE_SEL
-      );
-      const raw = titleEl?.textContent?.trim() ?? "";
-      if (!titleEl || !raw) return;
+      if (rawByVid.size >= 16 && !rawByVid.has(vid)) return;
+      const raw = card.querySelector(TITLE_SEL)?.textContent?.trim() ?? "";
+      if (!raw) return;
       if (!isVagueClickbaitTitle(raw) && card.dataset.sieveDim !== "1") return;
       if (!rememberBounded(dearrowCheckedVideos, vid)) return;
-      const list = titleElsByVid.get(vid) ?? [];
-      list.push(titleEl);
-      titleElsByVid.set(vid, list);
+      rawByVid.set(vid, raw);
     });
-    if (titleElsByVid.size === 0) return;
+    if (rawByVid.size === 0) return;
     try {
       const res = await chrome.runtime.sendMessage({
         type: "RESOLVE_DEARROW_TITLES",
-        videoIds: [...titleElsByVid.keys()].slice(0, 16),
-        titles: Object.fromEntries(
-          [...titleElsByVid].map(([vid, els]) => [vid, els[0]?.textContent?.trim() ?? ""])
-        )
+        videoIds: [...rawByVid.keys()],
+        titles: Object.fromEntries(rawByVid)
       });
       if (!isRecord(res) || !isRecord(res.titles)) return;
       for (const [vid, curated] of Object.entries(res.titles)) {
-        const targets = titleElsByVid.get(vid);
-        if (!targets || typeof curated !== "string" || !curated) continue;
-        const finalTitle = activeConfig?.youtube.calmTitles ? calmTitle(curated) : curated;
-        for (const el of targets) {
-          const original = el.textContent?.trim() ?? "";
-          el.textContent = finalTitle;
-          el.title = `Original title: ${original}`;
-        }
+        if (!rawByVid.has(vid) || typeof curated !== "string" || !curated) continue;
+        plainTitles.set(vid, activeConfig?.youtube.calmTitles ? calmTitle(curated) : curated);
       }
+      applyPlainTitles();
     } catch {
     }
   }
@@ -1020,14 +1035,12 @@ Drop: engagement farming and viral sludge. Ragebait, culture-war fights, cynical
       });
     }
     if (activeConfig.youtube.calmTitles) {
-      document.querySelectorAll(
-        TITLE_SEL.split(", ").map((sel) => `${sel}:not([data-sieve-calm])`).join(", ")
-      ).forEach((el) => {
-        el.dataset.sieveCalm = "1";
+      document.querySelectorAll(TITLE_SEL).forEach((el) => {
         const raw = el.textContent;
-        if (!raw) return;
+        if (!raw || el.dataset.sieveCalm === raw) return;
         const calmed = calmTitle(raw);
-        if (calmed !== raw) el.textContent = calmed;
+        if (calmed !== raw) setTitleText(el, calmed.trim());
+        el.dataset.sieveCalm = el.textContent ?? "";
       });
     }
     if (activeConfig.youtube.cleanHeader) {
@@ -1045,21 +1058,12 @@ Drop: engagement farming and viral sludge. Ragebait, culture-war fights, cynical
     enforceRouteGuards();
     schedulePolish();
   }
-  function youtubeVideoId(card) {
-    const link = card.querySelector('a[href*="/watch?v="]');
-    if (!link) return "";
-    try {
-      return new URL(link.href, window.location.origin).searchParams.get("v") ?? "";
-    } catch {
-      return "";
-    }
-  }
   installDimMarker({
     cardSelector: CARD_SEL,
     cards: () => document.querySelectorAll(
       CARD_SEL
     ),
-    idsOf: (card) => [youtubeVideoId(card)]
+    idsOf: (card) => [cardVideoId(card)]
   });
   bootSiteAdapter((cfg) => {
     activeConfig = cfg;
