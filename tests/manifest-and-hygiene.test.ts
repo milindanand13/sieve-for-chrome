@@ -155,6 +155,10 @@ describe("manifest, seeds, UI polish, and copy hygiene", () => {
     const igCss = readFileSync(path.join(root, "extension/styles/instagram.css"), "utf8");
     expect(igCss).toContain("/explore/people");
     expect(igCss).toContain("data-sieve-ig-right-rail");
+    // Hidden feed posts must keep a measurable height or Instagram's list stops advancing.
+    const igArticleRules = igCss.split("}").filter((r) => r.includes("article["));
+    expect(igArticleRules.length).toBeGreaterThan(0);
+    for (const r of igArticleRules) expect(r).not.toMatch(/display:\s*none/);
 
     expect(detectPlatformFromUrl("https://example.org")).toBeNull();
     expect(detectPlatformFromUrl("chrome://extensions")).toBeNull();

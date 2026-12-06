@@ -117,7 +117,10 @@ describe.skipIf(!have)("captured fixtures", () => {
 
           if (!hide) {
             // Dim mode keeps graded drops: only hard removals may shrink lists.
-            const shrunk = [...lenIn].reduce((s, [p, n]) => s + Math.max(0, n - (lenOut.get(p) ?? 0)), 0);
+            // Lists nested inside a removed item shrink with it; count only the outermost shrunk lists.
+            const shrunkPaths = [...lenIn].filter(([p, n]) => (lenOut.get(p) ?? 0) < n).map(([p]) => p);
+            const outer = shrunkPaths.filter((p) => !shrunkPaths.some((q) => q !== p && p.startsWith(`${q}[]`)));
+            const shrunk = outer.reduce((s, p) => s + (lenIn.get(p) ?? 0) - (lenOut.get(p) ?? 0), 0);
             expect(shrunk, `${id}: list shrank beyond hard removals`).toBeLessThanOrEqual(res.hard.length * 2 + 0);
           }
           for (const d of res.dimmed) expect(d.reason.length).toBeGreaterThan(0);

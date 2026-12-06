@@ -9,6 +9,15 @@ html[data-sieve-ig-clutter="1"] [data-sieve-ig-right-rail="1"] {
   display: none !important;
 }
 
-html[data-sieve-ig-on="1"] article[data-sieve-hidden="1"] {
-  display: none !important;
+/* Collapse, never remove from layout: Instagram's feed list treats a 0px post as unmeasured and stops advancing, leaving a blank feed. */
+html[data-sieve-ig-on="1"] main article[data-sieve-hidden="1"],
+html[data-sieve-ig-on="1"][data-sieve-active="1"][data-sieve-hide="1"] main article[data-sieve-dim="1"] {
+  display: block !important;
+  height: 1px !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  overflow: hidden !important;
+  visibility: hidden !important;
 }

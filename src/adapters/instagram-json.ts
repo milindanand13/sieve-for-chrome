@@ -131,6 +131,11 @@ export async function filterInstagramJson(
       if (!isRecord(edge) || !isRecord(edge.node)) return null;
       if (isRecord(edge.node.media)) return edge.node.media;
       if (isRecord(edge.node.media_or_ad)) return edge.node.media_or_ad;
+      // Home feed: ads and suggested posts come with media: null and the post under ad / explore_story.
+      if (isRecord(edge.node.explore_story) && isRecord(edge.node.explore_story.media)) {
+        return edge.node.explore_story.media;
+      }
+      if (isRecord(edge.node.ad)) return edge.node.ad;
       if (edge.node.pk != null || edge.node.id != null) return edge.node;
       return null;
     };
@@ -141,7 +146,7 @@ export async function filterInstagramJson(
       const media = getMediaFromEdge(edge);
       if (!media) continue;
       if (isMediaAd(media, node)) {
-        hardRemoval(sink, "instagram", "ad");
+        hardRemoval(sink, "instagram", node && isRecord(node.explore_story) ? "suggested" : "ad");
         edges.splice(i, 1);
         i--;
         continue;

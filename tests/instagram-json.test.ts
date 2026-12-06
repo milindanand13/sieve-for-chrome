@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CONFIG } from "../src/defaults.js";
 import { filterInstagramJson } from "../src/adapters/instagram-json.js";
@@ -157,5 +158,17 @@ describe("filterInstagramJson", () => {
     const edges = out.data.xdt_api__v1__feed__user_timeline_graphql_connection.edges;
     expect(edges).toHaveLength(1);
     expect(edges[0]!.node.caption.text).toBe("New studio build in progress!");
+  });
+
+  it("removes real home-feed ad and suggested edges (media: null, post under ad / explore_story)", async () => {
+    const page = JSON.parse(readFileSync("tests/fixtures/instagram/1.json", "utf8"));
+    const conn = page.data.xdt_api__v1__feed__timeline__connection;
+    const followed = conn.edges.filter((e: { node: { media: unknown } }) => e.node.media).length;
+    const keepAll = async () => new Set<string>();
+    const out = (await filterInstagramJson(page, "/graphql/query", DEFAULT_CONFIG, keepAll, "https://www.instagram.com/")) as typeof page;
+    const edges = out.data.xdt_api__v1__feed__timeline__connection.edges;
+    expect(edges.some((e: { node: Record<string, unknown> }) => e.node.ad || e.node.explore_story)).toBe(false);
+    expect(edges.length).toBe(followed);
+    expect(out.data.xdt_api__v1__feed__timeline__connection.page_info.has_next_page).toBe(true);
   });
 });
