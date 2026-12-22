@@ -1,5 +1,7 @@
 # Sieve for Chrome
 
+![Sieve: a small model on your laptop filters YouTube, X and Instagram.](docs/images/banner.png)
+
 Sieve sits between YouTube, X and Instagram and your eyes. It looks at every post as it arrives, decides whether it's worth your attention, and removes or greys out the ones that aren't. A small AI model on your own computer does the judging, against a written description of your taste, and it learns from every 👍 and 👎 you give it.
 
 By Milind Anand, built with Claude Code. Based on Teddy Warner's original Firefox extension, [Twarner491/sieve](https://github.com/Twarner491/sieve) (MIT license): the idea and the core design are his. This version runs on Chrome and adds 👍 / 👎 feedback, creator learning, grading from the page, and plain titles.
