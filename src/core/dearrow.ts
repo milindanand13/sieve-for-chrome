@@ -123,9 +123,10 @@ export async function lookupDeArrowTitles(
     list.push(vid);
   }
 
-  const prefixEntries = [...prefixesToFetch.entries()].slice(0, 6);
-  await Promise.all(
-    prefixEntries.map(async ([prefix, requestedVids]) => {
+  const prefixEntries = [...prefixesToFetch.entries()];
+  // At most 6 requests at a time, to go easy on the volunteer-run mirror.
+  for (let i = 0; i < prefixEntries.length; i += 6) {
+    await Promise.all(prefixEntries.slice(i, i + 6).map(async ([prefix, requestedVids]) => {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
       try {
@@ -152,8 +153,8 @@ export async function lookupDeArrowTitles(
       } finally {
         clearTimeout(timer);
       }
-    }),
-  );
+    }));
+  }
 
   return result;
 }

@@ -80,3 +80,24 @@ describe("DeArrow k-anonymous title curating", () => {
     expect(pickBestCommunityThumb({})).toBeNull();
   });
 });
+
+describe("DeArrow batching", () => {
+  it("looks up every video, at most 6 requests at a time", async () => {
+    const ids = Array.from({ length: 16 }, (_, i) => `batchVid${String(i).padStart(3, "0")}`);
+    const byPrefix = new Map<string, string>();
+    for (const id of ids) byPrefix.set(await sha256Prefix4(id), id);
+    let active = 0;
+    let peak = 0;
+    const mockFetch: typeof fetch = async (url) => {
+      peak = Math.max(peak, ++active);
+      await new Promise((r) => setTimeout(r, 1));
+      active--;
+      const id = byPrefix.get(String(url).slice(-4))!;
+      return new Response(JSON.stringify({ [id]: { titles: [{ title: `Title ${id}`, votes: 1 }] } }));
+    };
+
+    const resolved = await lookupDeArrowTitles(ids, mockFetch);
+    expect(resolved.size).toBe(ids.length);
+    expect(peak).toBe(6);
+  });
+});

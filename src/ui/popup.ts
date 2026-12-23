@@ -1,5 +1,5 @@
-import { DEFAULT_CONFIG, mergeConfig } from "../defaults.js";
-import { isRecord, type Platform, type SieveConfig } from "../types.js";
+import { CLAUDE_ENDPOINT, DEFAULT_CONFIG, mergeConfig } from "../defaults.js";
+import { isRecord, type GraderMode, type GraderSettings, type Platform, type SieveConfig } from "../types.js";
 
 interface SwitchSpec {
   label: string;
@@ -13,6 +13,14 @@ interface PlatformCardSpec {
   enabledGet: (c: SieveConfig) => boolean;
   enabledSet: (c: SieveConfig, val: boolean) => void;
   switches: SwitchSpec[];
+}
+
+/** Which mode to return to when the grader is switched back on: the saved endpoint says where it lives. */
+export function graderModeFor({ endpoint, apiKey }: GraderSettings): GraderMode {
+  // A server on this computer is local even when it wants a key.
+  if (/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])[:/]/i.test(endpoint)) return "local";
+  if (endpoint === CLAUDE_ENDPOINT) return "claude";
+  return apiKey ? "api" : "local";
 }
 
 const UNIVERSAL_SWITCHES: SwitchSpec[] = [
@@ -34,7 +42,7 @@ const UNIVERSAL_SWITCHES: SwitchSpec[] = [
     label: "tier 2 local / api grader",
     get: (c) => c.grader.mode !== "off",
     set: (c, v) => {
-      c.grader.mode = !v ? "off" : c.grader.model.startsWith("claude-") ? "claude" : c.grader.apiKey ? "api" : "local";
+      c.grader.mode = v ? graderModeFor(c.grader) : "off";
     },
   },
 ];

@@ -35,6 +35,7 @@ Drop: engagement farming and viral sludge. Ragebait, culture-war fights, cynical
   }
   var LOCAL_DEFAULT_ENDPOINT = "http://127.0.0.1:11434/v1/chat/completions";
   var LOCAL_DEFAULT_MODEL = "qwen3.5:4b";
+  var CLAUDE_ENDPOINT = "https://api.anthropic.com";
   var DEFAULT_CONFIG = {
     schemaVersion: SCHEMA_VERSION,
     enabled: true,
@@ -142,6 +143,11 @@ Drop: engagement farming and viral sludge. Ragebait, culture-war fights, cynical
   }
 
   // src/ui/popup.ts
+  function graderModeFor({ endpoint, apiKey }) {
+    if (/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])[:/]/i.test(endpoint)) return "local";
+    if (endpoint === CLAUDE_ENDPOINT) return "claude";
+    return apiKey ? "api" : "local";
+  }
   var UNIVERSAL_SWITCHES = [
     {
       label: "skip pattern checks for followed creators",
@@ -161,7 +167,7 @@ Drop: engagement farming and viral sludge. Ragebait, culture-war fights, cynical
       label: "tier 2 local / api grader",
       get: (c) => c.grader.mode !== "off",
       set: (c, v) => {
-        c.grader.mode = !v ? "off" : c.grader.model.startsWith("claude-") ? "claude" : c.grader.apiKey ? "api" : "local";
+        c.grader.mode = v ? graderModeFor(c.grader) : "off";
       }
     }
   ];
