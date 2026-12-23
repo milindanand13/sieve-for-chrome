@@ -1,5 +1,0 @@
-Sieve for Chrome, own repo milindanand13/sieve-for-chrome (based on Teddy Warner's Firefox Sieve, MIT). main is the only branch; local and GitHub match. Project note: `~/Documents/Master Project Folder/projects/S09-sieve.md`.
-Works: rules, curated keep lists (HackerTube, Kagi, Wikidata), AiSList dim and warnlist, AI grader (free local qwen3.5:4b default; Claude, OpenAI or Gemini with a key), "About you", 👍/👎 pill, X and Instagram graded off the page, plain titles for bait and dimmed videos, DeArrow thumbnails, Return YouTube Dislike hint.
-Personal: `personal/` and `extension/assets/seeds/personal-*.txt` are gitignored; a launchd job (com.milind.sieve-personal-lists) refreshes them Sundays 11:00. Claude key for evals: `~/.config/sieve/anthropic-key`.
-Checks: `npm test`; taste evals `SIEVE_LIVE=1 [SIEVE_MODE=claude] [SIEVE_SET=hard] npx vitest run tests/taste-eval.test.ts`; bench scripts in `bench/` (data gitignored).
-Open: verify X and Instagram after each Chrome reload (site markup changes often); Kagi keep entries are channel IDs only, so first-screen YouTube cards match them only via Wikidata handles.
