@@ -3,7 +3,9 @@
 /.web-ext-artifacts/
 .DS_Store
 /tests/fixtures/
-/bench/data/
+# Local-only: benchmark scaffolding built on my own feeds, and working notes
+/bench/
+/HANDOFF.md
 /personal/
 /extension/assets/seeds/personal-*.txt
 # Secrets never go in the repo
