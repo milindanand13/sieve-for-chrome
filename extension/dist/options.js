@@ -386,12 +386,26 @@ Drop: engagement farming and viral sludge. Ragebait, culture-war fights, cynical
         return false;
       }
     }
+    function dropKeyIfHostChanged() {
+      const origin = (url) => {
+        try {
+          return new URL(url.trim()).origin;
+        } catch {
+          return url;
+        }
+      };
+      if (!keyEl.value || origin(endpointEl.value) === origin(config.grader.endpoint)) return;
+      keyEl.value = "";
+      if (testResult) testResult.textContent = "api key cleared: paste the key for this provider";
+    }
+    endpointEl.addEventListener("input", dropKeyIfHostChanged);
     modeEl.addEventListener("change", () => {
       const nextMode = parseGraderMode(modeEl.value);
       const preset = PRESETS[modeEl.value];
       if (preset) {
         endpointEl.value = preset.endpoint;
         modelEl.value = preset.model;
+        dropKeyIfHostChanged();
       }
       scheduleSave();
       if (nextMode !== "local" && nextMode !== "off") {
