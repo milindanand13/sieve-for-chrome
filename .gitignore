@@ -6,3 +6,6 @@
 /bench/data/
 /personal/
 /extension/assets/seeds/personal-*.txt
+# Secrets never go in the repo
+.env*
+!.env.example
